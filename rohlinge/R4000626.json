@@ -1,0 +1,39 @@
+{
+  "format": "HARZWORKS_LICHTENSTEIN40_PROFILE",
+  "version": 1,
+  "serial": "R4000626",
+  "image": "R4000626.png",
+  "canvas": {
+    "width": 1254,
+    "height": 1254
+  },
+  "ring": {
+    "cx": 627,
+    "cy": 627,
+    "r": 550
+  },
+  "layout": {
+    "names": {
+      "x": 809.4670758928572,
+      "y": 749.7338169642858,
+      "size": 99,
+      "max": 610,
+      "angle": 0
+    },
+    "date": {
+      "x": 775.9084821428571,
+      "y": 811.7494419642858,
+      "size": 36.8,
+      "max": 470,
+      "angle": 0
+    },
+    "initials": {
+      "x": 411.1986607142857,
+      "y": 766.2790178571429,
+      "size": 47,
+      "max": 125,
+      "angle": -6
+    }
+  },
+  "notes": "Koordinaten in Pixeln; Textanker jeweils mittig auf der Grundlinie."
+}

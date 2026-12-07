@@ -1,3 +1,21 @@
 {
-  "rohlinge": []
+  "format": "HARZWORKS_LICHTENSTEIN40_MANIFEST",
+  "version": 1,
+  "canvas": {
+    "width": 1254,
+    "height": 1254
+  },
+  "generatedAt": "2026-12-07T16:11:58.829Z",
+  "items": [
+    {
+      "serial": "R4000626",
+      "image": "R4000626.png",
+      "profile": "R4000626.json"
+    },
+    {
+      "serial": "R4000726",
+      "image": "R4000726.png",
+      "profile": "R4000726.json"
+    }
+  ]
 }
