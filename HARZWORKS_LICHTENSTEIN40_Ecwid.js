@@ -1,8 +1,8 @@
-/* HARZWORKS LICHTENSTEIN 40 – V23 Unikate + V22 Upload und Warenkorb */
+/* HARZWORKS LICHTENSTEIN 40 – V25 Unikate / Desktop-Shoplayout + V22 Upload und Warenkorb */
 (function () {
   'use strict';
-  if (window.__HW_L40_UNIKAT_V23__) return;
-  window.__HW_L40_UNIKAT_V23__ = true;
+  if (window.__HW_L40_UNIKAT_V25__) return;
+  window.__HW_L40_UNIKAT_V25__ = true;
 
   // Explicitly register the web font independently of Ecwid's cached CSS.
   const HW_FONT_URL = 'https://fonts.googleapis.com/css2?family=Alex+Brush&display=swap';
@@ -29,6 +29,9 @@
   let selectedSerial = '', selectedProfile = null, catalogState = 'loading';
   let serialOption = null, serialOptionWatcher = null;
   let gallery = null;
+  let layoutShell = null;
+  let movedOptions = [];
+  let v25CartButton = null;
   let selectionEpoch = 0;
   let galleryListenerAdded = false;
   const DEFAULT_LAYOUT = {
@@ -39,22 +42,164 @@
   function activeLayout() { return selectedProfile ? selectedProfile.layout : DEFAULT_LAYOUT; }
   function validSerial(s) { return /^[A-Z0-9_-]{3,30}$/.test(s); }
   function fieldsKey() { return fields.length===3 ? fields.map(f => f.value).join('|')+'|'+selectedSerial : ''; }
-  const uiStyle = document.createElement('style');
-  uiStyle.id = 'hw-v23-unicat-style';
-  uiStyle.textContent = `
-    .hw-l40-raw-pick{margin:18px 0;padding:16px;background:#f8faf8;border:1px solid #d6dfd8;border-radius:12px;color:#293d31;font:inherit}
-    .hw-l40-raw-pick h3{margin:0 0 7px;font:700 17px/1.35 Arial,sans-serif}
-    .hw-l40-raw-pick p{font:13px/1.5 Arial,sans-serif;margin:0 0 11px}
-    .hw-l40-raw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px}
-    .hw-l40-raw-tile{background:white;border:2px solid #d5dcd5;border-radius:9px;padding:7px;cursor:pointer;color:#293d31;text-align:center;min-width:0;font:inherit}
-    .hw-l40-raw-tile[aria-pressed=true]{border-color:#235b3c;background:#eef6ef;box-shadow:0 0 0 1px #235b3c}
-    .hw-l40-raw-tile img{width:100%;aspect-ratio:1/1;object-fit:contain;display:block}
-    .hw-l40-raw-tile strong{font:700 12px Arial,sans-serif}
-    .hw-l40-raw-tile:disabled{opacity:.55;cursor:not-allowed}
-    .hw-l40-raw-status{margin:8px 0 0!important;font-size:12px!important;color:#365846}
-    .hw-l40-raw-empty{color:#8e492f!important}
+  // V24: gallery styles belong to its own Shadow DOM. This prevents
+  // Ecwid/STRATO global img/button rules from enlarging thumbnails or
+  // moving them outside their cards.
+  const GALLERY_CSS = `
+    :host {display:block!important;position:relative!important;z-index:1!important;max-width:100%!important;width:100%!important;min-width:0!important;contain:layout style!important;}
+    *,*::before,*::after {box-sizing:border-box!important;}
+    .hw-l40-raw-pick {display:block!important;position:relative!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;border-radius:12px!important;color:#293d31!important;font-family:Arial,Helvetica,sans-serif!important;overflow:hidden!important;}
+    h3 {display:block!important;margin:0 0 7px!important;font:700 17px/1.35 Arial,Helvetica,sans-serif!important;color:#293d31!important;}
+    p {display:block!important;font:13px/1.5 Arial,Helvetica,sans-serif!important;margin:0 0 11px!important;color:#293d31!important;}
+    .hw-l40-raw-tiles {display:flex!important;flex-wrap:nowrap!important;gap:12px!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:hidden!important;padding:3px 2px 10px!important;scroll-snap-type:x proximity!important;}
+    .hw-l40-raw-tile {all:unset;box-sizing:border-box!important;display:flex!important;position:relative!important;flex-direction:column!important;align-items:center!important;justify-content:start!important;gap:8px!important;flex:0 0 136px!important;width:136px!important;min-width:136px!important;max-width:136px!important;scroll-snap-align:start!important;min-width:0!important;max-width:100%!important;padding:8px!important;background:#fff!important;border:2px solid #d5dcd5!important;border-radius:9px!important;cursor:pointer!important;color:#293d31!important;text-align:center!important;overflow:hidden!important;}
+    .hw-l40-raw-tile[aria-pressed=true]{border-color:#235b3c!important;background:#eef6ef!important;box-shadow:inset 0 0 0 1px #235b3c!important;}
+    .hw-l40-thumb {display:block!important;position:relative!important;overflow:hidden!important;width:100%!important;max-width:100%!important;min-width:0!important;aspect-ratio:1/1!important;background:#fff!important;border-radius:5px!important;}
+    .hw-l40-thumb img {display:block!important;position:static!important;float:none!important;transform:none!important;filter:none!important;opacity:1!important;visibility:visible!important;margin:0!important;padding:0!important;max-width:100%!important;max-height:100%!important;width:100%!important;height:100%!important;min-height:0!important;min-width:0!important;object-fit:contain!important;object-position:center center!important;border:0!important;box-shadow:none!important;aspect-ratio:1!important;}
+    strong {display:block!important;font:700 12px Arial,Helvetica,sans-serif!important;line-height:1.3!important;}
+    .hw-l40-raw-tile:disabled{opacity:.55!important;cursor:not-allowed!important;}
+    .hw-l40-raw-status {font:12px/1.5 Arial,Helvetica,sans-serif!important;margin:10px 0 0!important;color:#365846!important;}
+    .hw-l40-raw-empty {color:#8e492f!important;}
   `;
-  document.head.appendChild(uiStyle);
+  function galleryElement(selector) {return gallery?.shadowRoot?.querySelector(selector)||null;}
+
+  const V25_CSS = `
+    #hw-l40-v25-shell{box-sizing:border-box!important;position:relative!important;isolation:isolate!important;clear:both!important;display:block!important;width:100%!important;max-width:1240px!important;margin:40px auto 28px!important;padding:0 20px 30px!important;color:#243127!important;font-family:Arial,Helvetica,sans-serif!important;line-height:1.5!important;overflow:visible!important;}
+    #hw-l40-v25-shell *,#hw-l40-v25-shell *::before,#hw-l40-v25-shell *::after{box-sizing:border-box!important;}
+    #hw-l40-v25-shell .hw-v25-intro{text-align:center!important;padding:8px 0 26px!important;border-top:1px solid #e1e6df!important;}
+    #hw-l40-v25-shell .hw-v25-kicker{display:block!important;font-size:12px!important;font-weight:700!important;letter-spacing:.14em!important;color:#697a6d!important;margin:22px 0 5px!important;}
+    #hw-l40-v25-shell .hw-v25-title{font-size:clamp(25px,3vw,36px)!important;font-weight:650!important;margin:0 0 7px!important;color:#234332!important;line-height:1.25!important;}
+    #hw-l40-v25-shell .hw-v25-intro p{font-size:15px!important;line-height:1.6!important;color:#64736a!important;margin:0!important;}
+    #hw-l40-v25-shell .hw-v25-stephead{display:flex!important;align-items:center!important;gap:11px!important;font-size:19px!important;font-weight:700!important;color:#25382b!important;margin:0 0 12px!important;line-height:1.35!important;}
+    #hw-l40-v25-shell .hw-v25-no{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 31px!important;width:31px!important;height:31px!important;background:#edf3ee!important;color:#315840!important;border-radius:50%!important;font-size:14px!important;}
+    #hw-l40-v25-shell .hw-v25-row{display:grid!important;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr)!important;gap:clamp(20px,3vw,48px)!important;align-items:start!important;margin-top:27px!important;padding-top:24px!important;border-top:1px solid #e1e6df!important;}
+    #hw-l40-v25-shell .hw-v25-fields{min-width:0!important;max-width:100%!important;}
+    #hw-l40-v25-shell .hw-v25-field-slot{display:block!important;max-width:100%!important;margin-bottom:16px!important;}
+    #hw-l40-v25-shell .hw-v25-field-slot input,#hw-l40-v25-shell .hw-v25-field-slot select{max-width:100%!important;}
+    #hw-l40-v25-shell .hw-v25-preview{min-width:0!important;width:100%!important;max-width:100%!important;}
+    #hw-l40-v25-shell .hw-v25-preview-head{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:10px!important;margin:0 0 10px!important;font-size:15px!important;font-weight:700!important;}
+    #hw-l40-v25-shell .hw-v25-preview-note{font-size:12px!important;color:#657369!important;margin:9px 0!important;text-align:center!important;}
+    #hw-l40-v25-shell .hw-v25-hint{margin:8px 0 16px!important;font-size:13px!important;color:#657369!important;line-height:1.55!important;}
+    #hw-l40-v25-shell .hw-l40-disclosure{display:block!important;width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;position:relative!important;}
+    #hw-l40-v25-shell .hw-l40-toggle{display:none!important;}
+    #hw-l40-v25-shell .hw-l40-panel{display:block!important;width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:visible!important;}
+    #hw-l40-v25-shell .hw-l40-heading{display:none!important;}
+    #hw-l40-v25-shell .hw-l40-viewport{width:100%!important;max-width:100%!important;aspect-ratio:1/1!important;background:#fff!important;box-shadow:none!important;border:1px solid #e2e7e1!important;border-radius:12px!important;overflow:hidden!important;cursor:zoom-in!important;margin:0!important;}
+    #hw-l40-v25-shell .hw-l40-zoomable{display:block!important;width:100%!important;height:100%!important;max-width:100%!important;transform-origin:center center!important;}
+    #hw-l40-v25-shell .hw-l40-svg{display:block!important;width:100%!important;max-width:100%!important;height:auto!important;aspect-ratio:1/1!important;}
+    #hw-l40-v25-shell .hw-l40-actions{display:none!important;}
+    #hw-l40-v25-shell .hw-l40-notice{margin:8px 0!important;font-size:11px!important;color:#69766a!important;text-align:center!important;line-height:1.45!important;}
+    #hw-l40-v25-shell .hw-v25-footer{display:block!important;max-width:700px!important;margin:28px auto 0!important;padding:20px 0 0!important;border-top:1px solid #e1e6df!important;}
+    #hw-l40-v25-shell .hw-v25-footer .hw-v25-buy{margin-top:18px!important;display:flex!important;justify-content:center!important;}
+    #hw-l40-v25-shell .hw-v25-footer .hw-v25-buy > button,#hw-l40-v25-shell .hw-v25-footer .hw-v25-buy > a{min-width:min(100%,320px)!important;}
+    #hw-l40-v25-shell .hw-v25-native-storage{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;pointer-events:none!important;opacity:0!important;}
+    #hw-l40-v25-shell .hw-l40-raw-host{display:block!important;max-width:100%!important;width:100%!important;margin:0!important;}
+    @media(max-width:720px){
+      #hw-l40-v25-shell{padding:0 12px 24px!important;margin:28px auto!important;}
+      #hw-l40-v25-shell .hw-v25-row{grid-template-columns:minmax(0,1fr)!important;gap:16px!important;margin-top:22px!important;}
+      #hw-l40-v25-shell .hw-v25-preview{max-width:540px!important;margin:0 auto!important;}
+      #hw-l40-v25-shell .hw-v25-title{font-size:27px!important;}
+    }
+  `;
+  if (!document.getElementById('hw-l40-v25-style')) {
+    const st=document.createElement('style');st.id='hw-l40-v25-style';st.textContent=V25_CSS;document.head.appendChild(st);
+  }
+  function ecwidOptionContainer(input) {
+    return input?.closest('.details-product-option,.ecwid-productBrowser-details-option,[class*="product-option"],[class*="ProductOption"]')||null;
+  }
+  function rememberMove(node,target) {
+    if(!node||!node.parentNode||!target||movedOptions.some(x=>x.node===node))return false;
+    const mark=document.createComment('HARZWORKS V25 original Ecwid position');
+    node.parentNode.insertBefore(mark,node);movedOptions.push({node,mark});target.appendChild(node);return true;
+  }
+  function restoreMoved() {
+    for(const entry of movedOptions.reverse()) {
+      if(entry.mark.parentNode&&entry.node.isConnected)entry.mark.parentNode.insertBefore(entry.node,entry.mark);
+      entry.mark.remove();
+    }
+    movedOptions=[];
+  }
+  function productLayoutParent(anchor) {
+    // Stay inside Ecwid's product subtree so delegated Ecwid events work.
+    let node=anchor, fallback=null;
+    const minWidth=Math.min(window.innerWidth*0.68,780);
+    for(let i=0;node&&i<12;i++,node=node.parentElement){
+      if(node===document.body||node===document.documentElement)break;
+      const cls=String(node.className||'');
+      if(/details-product$/i.test(cls)||/ecwid-productBrowser-details$/i.test(cls))return node;
+      if(!fallback&&node.getBoundingClientRect().width>=minWidth&&node.querySelector('img'))fallback=node;
+    }
+    return fallback||anchor.parentElement;
+  }
+  function cartButtonCandidate(scope) {
+    const all=[...scope.querySelectorAll('button,a,input[type="submit"],[role="button"]')];
+    return all.find(el=>{
+      if(el.closest('#hw-l40-v25-shell'))return false;
+      const t=tidy(el.innerText||el.value||el.getAttribute('aria-label')||'');
+      return /^(in\s+den\s+warenkorb|add\s+to\s+(?:the\s+)?cart)(?:\s*[→›>]*)?$/i.test(t)
+         || /add.?to.?cart|form-control__button--add/i.test(String(el.className||''));
+    })||null;
+  }
+  function buildV25Shell(){
+    const shell=document.createElement('section');shell.id='hw-l40-v25-shell';
+    shell.innerHTML=`
+      <div class="hw-v25-intro"><span class="hw-v25-kicker">HARZWORKS · DEIN EINZELSTÜCK</span>
+      <h2 class="hw-v25-title">Designe dein Unikat</h2>
+      <p>Wähle deine einzigartige Holzmaserung und gestalte deine persönliche Hochzeitsuhr.</p></div>
+      <div class="hw-v25-selection"><h3 class="hw-v25-stephead"><span class="hw-v25-no">1</span> Wähle deinen Rohling</h3>
+      <p class="hw-v25-hint">Jeder Rohling ist ein echtes Einzelstück. Du erhältst genau die ausgewählte Holzmaserung.</p><div class="hw-v25-gallery-slot"></div></div>
+      <div class="hw-v25-row"><div class="hw-v25-fields"><h3 class="hw-v25-stephead"><span class="hw-v25-no">2</span> Personalisiere deine Uhr</h3>
+      <div class="hw-v25-field-slot" data-slot="name1"></div><div class="hw-v25-field-slot" data-slot="name2"></div><div class="hw-v25-field-slot" data-slot="date"></div>
+      <p class="hw-v25-hint">Die Initialen im Herz werden automatisch aus den beiden Namen erzeugt.</p></div>
+      <div class="hw-v25-preview"><div class="hw-v25-preview-head"><span>Deine Live-Vorschau</span><span aria-hidden="true">⤢</span></div>
+      <div class="hw-v25-preview-slot"></div><p class="hw-v25-preview-note">Vorschau anklicken und vergrößern</p></div></div>
+      <div class="hw-v25-footer"><div class="hw-v25-packaging"></div><div class="hw-v25-buy"></div><div class="hw-v25-native-storage"></div></div>`;
+    return shell;
+  }
+  function installV25Layout(found,anchor){
+    const firstOption=ecwidOptionContainer(found[0]);
+    const host=productLayoutParent(firstOption||anchor);
+    if(!host||!host.isConnected)return false;
+    layoutShell=buildV25Shell();
+    // Put the configurator after the existing upper product details/gallery.
+    host.appendChild(layoutShell);
+    layoutShell.querySelector('.hw-v25-gallery-slot').appendChild(gallery);
+    layoutShell.querySelector('.hw-v25-preview-slot').appendChild(root);
+    const panel=root.querySelector('.hw-l40-panel');if(panel)panel.hidden=false;
+    for(const [idx,key] of ['name1','name2','date'].entries()){
+      const native=ecwidOptionContainer(found[idx]);
+      if(native)rememberMove(native,layoutShell.querySelector(`[data-slot="${key}"]`));
+      else {
+        // Fallback: existing input remains connected in Ecwid, but title/layout still renders.
+        const note=document.createElement('p');note.className='hw-v25-hint';note.textContent='Dieses Feld bleibt in den Ecwid-Produktoptionen.';
+        layoutShell.querySelector(`[data-slot="${key}"]`).appendChild(note);
+      }
+    }
+    const select=getEcwidOption(ROHLING_OPTION);
+    const serialContainer=ecwidOptionContainer(select);
+    if(serialContainer)rememberMove(serialContainer,layoutShell.querySelector('.hw-v25-native-storage'));
+    // Preserve native packaging selector and checkout actions; move, never clone.
+    const nativePack=getEcwidOption('Verpackung');
+    const packContainer=ecwidOptionContainer(nativePack);
+    if(packContainer)rememberMove(packContainer,layoutShell.querySelector('.hw-v25-packaging'));
+    // Ecwid's actual upload option must remain in the DOM for V22 PNG attachment,
+    // but it is a technical field, not a customer-facing design decision.
+    const previewInput=uploadField();
+    const previewContainer=ecwidOptionContainer(previewInput);
+    if(previewContainer)rememberMove(previewContainer,layoutShell.querySelector('.hw-v25-native-storage'));
+    const cart=cartButtonCandidate(host);
+    if(cart){v25CartButton=cart;rememberMove(cart,layoutShell.querySelector('.hw-v25-buy'));}
+    return true;
+  }
+
+  const previewProtect = document.createElement('style');
+  previewProtect.id='hw-l40-preview-protect-v24';
+  previewProtect.textContent=`
+  .hw-l40-disclosure .hw-l40-viewport,.hw-l40-lightbox .hw-l40-lightbox-image{overflow:hidden!important;max-width:100%!important;}
+  .hw-l40-disclosure svg.hw-l40-svg,.hw-l40-lightbox svg.hw-l40-svg{display:block!important;max-width:100%!important;width:100%!important;height:auto!important;position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;}
+  .hw-l40-disclosure svg.hw-l40-svg image,.hw-l40-lightbox svg.hw-l40-svg image{max-width:none!important;position:static!important;transform:none!important;opacity:1!important;}
+  `;
+  document.head.appendChild(previewProtect);
 
   const MONTHS = ['JANUAR','FEBRUAR','MÄRZ','APRIL','MAI','JUNI','JULI',
                   'AUGUST','SEPTEMBER','OKTOBER','NOVEMBER','DEZEMBER'];
@@ -113,7 +258,7 @@
   }
   function errorMessage(message) {
     if (gallery) {
-      const status = gallery.querySelector('.hw-l40-raw-status');
+      const status = galleryElement('.hw-l40-raw-status');
       if(status) { status.textContent=message; status.classList.add('hw-l40-raw-empty'); }
     }
     window.HARZWORKS_rohlingStatus={state:catalogState,selectedSerial,message};
@@ -139,15 +284,19 @@
       catalog.clear();for(const [serial,profile] of loaded)catalog.set(serial,profile);
       catalogState='ready';
     } catch(err) {
-      catalogState='error'; console.warn('[HARZWORKS V23] Katalog nicht geladen:',err);
+      catalogState='error'; console.warn('[HARZWORKS V24] Katalog nicht geladen:',err);
       errorMessage('Rohlingdaten konnten nicht geladen werden: '+String(err.message || err));
     }
     if(root && root.isConnected) { drawGallery(); syncNativeSelection(); }
   }
   function createGallery() {
-    const section=document.createElement('section');section.className='hw-l40-raw-pick';
-    section.innerHTML='<h3>1 · Wähle deinen Rohling</h3><p>Jede Maserung ist einmalig. Wähle dein Unikat, bevor du Namen und Hochzeitsdatum eingibst.</p><div class="hw-l40-raw-tiles"></div><p class="hw-l40-raw-status" role="status">Lade verfügbare Rohlinge …</p>';
-    section.querySelector('.hw-l40-raw-tiles').addEventListener('click',ev=>{
+    const section=document.createElement('div');section.className='hw-l40-raw-host';
+    const shadow=section.attachShadow({mode:'open'});
+    const style=document.createElement('style');style.textContent=GALLERY_CSS;shadow.appendChild(style);
+    const contents=document.createElement('section');contents.className='hw-l40-raw-pick';
+    contents.innerHTML='<div class="hw-l40-raw-tiles"></div><p class="hw-l40-raw-status" role="status">Lade verfügbare Rohlinge …</p>';
+    shadow.appendChild(contents);
+    shadow.querySelector('.hw-l40-raw-tiles').addEventListener('click',ev=>{
       const btn=ev.target.closest('button[data-serial]');if(!btn||btn.disabled)return;
       selectRohling(btn.dataset.serial,true);
     });
@@ -155,7 +304,7 @@
   }
   function drawGallery() {
     if(!gallery)return;
-    const grid=gallery.querySelector('.hw-l40-raw-tiles');grid.replaceChildren();
+    const grid=galleryElement('.hw-l40-raw-tiles');grid.replaceChildren();
     if(catalogState!=='ready') { errorMessage(catalogState==='loading'?'Lade Rohlingdaten …':'Keine Rohlingdaten verfügbar. Bitte GitHub-Dateien prüfen.');return; }
     serialOption=getEcwidOption(ROHLING_OPTION);
     for(const [sn,profile] of catalog){
@@ -163,13 +312,16 @@
       btn.setAttribute('aria-pressed',String(sn===selectedSerial));
       const option=serialOption && [...serialOption.options].find(o=>tidy(o.textContent)===sn);
       btn.disabled=!option || option.disabled;
-      const img=document.createElement('img');img.src=profile.url;img.alt='Rohling '+sn;img.loading='lazy';
+      const thumb=document.createElement('span');thumb.className='hw-l40-thumb';
+      const img=document.createElement('img');img.src=profile.url;img.alt='Rohling '+sn;img.loading='eager';img.decoding='async';
+      img.addEventListener('error',()=>{thumb.textContent='Foto nicht erreichbar';thumb.style.cssText='font-size:11px;color:#9e3b2b;padding:12px;';});
+      thumb.appendChild(img);
       const title=document.createElement('strong');title.textContent=sn;
-      btn.append(img,title);grid.appendChild(btn);
+      btn.append(thumb,title);grid.appendChild(btn);
     }
     const msg=!serialOption?'Ecwid-Auswahl „Rohling“ fehlt. Bitte als Dropdown-Produktoption mit den Seriennummern anlegen.':
       selectedSerial?'Ausgewählt: '+selectedSerial:'Bitte zuerst einen Rohling auswählen.';
-    const status=gallery.querySelector('.hw-l40-raw-status');status.textContent=msg;status.classList.toggle('hw-l40-raw-empty',!serialOption);
+    const status=galleryElement('.hw-l40-raw-status');status.textContent=msg;status.classList.toggle('hw-l40-raw-empty',!serialOption);
   }
   function selectedReady() {return catalogState==='ready'&&!!selectedProfile&&!!selectedSerial&&currentNativeSerial(getEcwidOption(ROHLING_OPTION))===selectedSerial;}
   function selectRohling(serial,syncToEcwid) {
@@ -280,7 +432,7 @@
           <svg class="hw-l40-svg" viewBox="0 0 1254 1254"
                xmlns="http://www.w3.org/2000/svg" role="img"
                aria-label="Personalisierte Hochzeitsuhr">
-            <image href="${BACKGROUND}" width="1254" height="1254"/>
+            <image href="" width="1254" height="1254"/>
             <text class="hw-l40-initials" x="377" y="785" text-anchor="middle"
                   transform="rotate(-12 377 785)" font-size="49">A&amp;M</text>
             <text class="hw-l40-names" x="774" y="795" text-anchor="middle"
@@ -637,6 +789,8 @@
   }, true);
 
   function destroy() {
+    restoreMoved();
+    if(layoutShell)layoutShell.remove();layoutShell=null;v25CartButton=null;
     if (gallery)gallery.remove();gallery=null;
     if (serialOption && serialOptionWatcher)serialOption.removeEventListener('change',serialOptionWatcher);
     serialOption=null;selectedSerial='';selectedProfile=null; ++selectionEpoch;
@@ -670,11 +824,12 @@
       }).catch(() => {});
     }
 
-    anchor.insertAdjacentElement('afterend', root);
     gallery=createGallery();
-    const firstOption=found[0].closest('.details-product-option,.ecwid-productBrowser-details-option,[class*="product-option"],[class*="ProductOption"]');
-    if(firstOption && firstOption.parentElement)firstOption.insertAdjacentElement('beforebegin',gallery);
-    else root.insertAdjacentElement('beforebegin',gallery);
+    if(!installV25Layout(found,anchor)) {
+      anchor.insertAdjacentElement('afterend',root);
+      root.insertAdjacentElement('beforebegin',gallery);
+      console.warn('[HARZWORKS V25] Shoplayout konnte nicht vollständig platziert werden; Vorschau bleibt verfügbar.');
+    }
     syncNativeSelection();
     if(catalogState==='ready')drawGallery();
     else if(catalogState==='error')loadCatalog();
